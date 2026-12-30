@@ -1,4 +1,5 @@
 import { FAVOURITES, createPlaylists } from './playlists.js';
+import { say, startLanguage, t } from './i18n.js';
 import { buildOrder, nextId, previousId, reconcile } from './queue.js';
 import { createSetup } from './setup.js';
 import { createSleepTimer } from './sleep.js';
@@ -624,12 +625,12 @@ function setTracks(tracks) {
 }
 
 function loadFailed(message) {
-  notify(message);
+  notify(t(message));
   if (state.tracks.length) return;
   // Nothing to show yet, so keep the reason on screen.
   showApp();
   $('empty').hidden = false;
-  $('empty').textContent = `${message} Tap refresh to try again.`;
+  $('empty').textContent = `${t(message)} ${t('Tap refresh to try again.')}`;
 }
 
 async function refresh() {
@@ -704,7 +705,7 @@ function showLogin() {
 
 $('login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  $('login-error').textContent = '';
+  say($('login-error'), '');
   try {
     const response = await fetch('/api/login', {
       method: 'POST',
@@ -712,14 +713,14 @@ $('login-form').addEventListener('submit', async (event) => {
       body: JSON.stringify({ password: $('password').value }),
     });
     if (!response.ok) {
-      $('login-error').textContent = (await response.json()).error;
+      say($('login-error'), (await response.json()).error);
       return;
     }
     $('password').value = '';
     showApp();
     refresh();
   } catch {
-    $('login-error').textContent = 'Could not reach the server.';
+    say($('login-error'), 'Could not reach the server.');
   }
 });
 
@@ -727,7 +728,7 @@ async function signOut() {
   stop();
   const response = await fetch('/api/logout', { method: 'POST' }).catch(() => null);
   if (!response?.ok) return notify('Could not sign out. Check your connection.');
-  localStorage.clear();
+  for (const key of ['player', 'tracks', 'playlists', 'log']) localStorage.removeItem(key); // the language choice stays
   state.current = null;
   location.reload();
 }
@@ -787,6 +788,7 @@ $('seek').addEventListener('change', () => {
   audio.currentTime = Number($('seek').value);
 });
 
+startLanguage();
 showModes();
 showLog();
 const cachedTracks = store.get('tracks', null);

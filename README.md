@@ -1,5 +1,7 @@
 # My Player
 
+**English** · [ภาษาไทย](README.th.md)
+
 Play the music in your Google Drive like a real music app. Songs follow each other by themselves, even with your phone locked.
 
 <p>
@@ -30,7 +32,7 @@ Sign in with your password. The player then walks you through getting a free key
 
 ### 3. Put it on your phone
 
-Open the same address on your phone, sign in, and choose **Add to Home screen** from the browser menu.
+Open the same address on your phone, sign in, and choose **Add to Home screen** or **Install** from the browser menu.
 
 ## Using it
 
@@ -65,7 +67,7 @@ Only use it with music you have the right to play.
 
 ## For developers
 
-A Cloudflare Worker (`src/`) lists and streams the Drive folder through a service account; the page (`public/`) is plain JavaScript with no build step. Playlists and settings are in D1, and tables are created on first use.
+A Cloudflare Worker (`src/`) lists and streams the Drive folder through a service account; the page (`public/`) is plain JavaScript with no build step. The Thai text for sign-in and setup is in `public/i18n.js`. Playlists and settings are in D1, and tables are created on first use.
 
 ```
 npm install

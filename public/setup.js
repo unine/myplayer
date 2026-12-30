@@ -1,5 +1,7 @@
 // First-run setup: Google key, then the shared music folder.
 
+import { say } from './i18n.js';
+
 const $ = (id) => document.getElementById(id);
 const CHECK_EVERY = 5000;
 
@@ -24,13 +26,13 @@ export function createSetup({ onDone, onSignedOut }) {
 
   function failed(error, target) {
     if (error.status === 401) onSignedOut();
-    else target.textContent = error.message;
+    else say(target, error.message);
   }
 
   function showFolderStep(email) {
     $('helper-email').textContent = email;
     $('shared-folders').replaceChildren();
-    $('folder-status').textContent = 'Waiting for your folder…';
+    say($('folder-status'), 'Waiting for your folder…');
     $('drive-off').hidden = true;
     show('folder');
     checkFolders();
@@ -42,7 +44,7 @@ export function createSetup({ onDone, onSignedOut }) {
       const { folders } = await api('GET', '/folders');
       if (started !== visit) return;
       $('drive-off').hidden = true;
-      $('folder-status').textContent = folders.length ? 'Tap your music folder to finish.' : 'Waiting for your folder…';
+      say($('folder-status'), folders.length ? 'Tap your music folder to finish.' : 'Waiting for your folder…');
       const shown = [...$('shared-folders').children].map((button) => button.dataset.id).join();
       if (shown !== folders.map(({ id }) => id).join()) {
         $('shared-folders').replaceChildren(...folders.map(({ id, name }) => {
@@ -67,11 +69,11 @@ export function createSetup({ onDone, onSignedOut }) {
     const started = visit;
     const buttons = $('setup-folder').querySelectorAll('button');
     for (const button of buttons) button.disabled = true;
-    $('folder-status').textContent = 'Looking for songs…';
+    say($('folder-status'), 'Looking for songs…');
     try {
       const { songs } = await api('PUT', '/folder', JSON.stringify({ folder }));
       if (started !== visit) return;
-      $('setup-songs').textContent = `Found ${songs} ${songs === 1 ? 'song' : 'songs'}.`;
+      say($('setup-songs'), songs === 1 ? 'Found 1 song.' : 'Found {count} songs.', { count: songs });
       show('done');
     } catch (error) {
       if (started !== visit) return;
@@ -85,7 +87,7 @@ export function createSetup({ onDone, onSignedOut }) {
   $('key-file').addEventListener('change', async () => {
     const [file] = $('key-file').files;
     if (!file) return;
-    $('key-error').textContent = '';
+    say($('key-error'), '');
     $('key-label').classList.add('busy');
     try {
       const { email } = await api('PUT', '/key', await file.text());
@@ -100,8 +102,8 @@ export function createSetup({ onDone, onSignedOut }) {
   $('copy-email').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText($('helper-email').textContent);
-      $('copy-email').textContent = 'Copied';
-      setTimeout(() => { $('copy-email').textContent = 'Copy'; }, 2000);
+      say($('copy-email'), 'Copied');
+      setTimeout(() => { say($('copy-email'), 'Copy'); }, 2000);
     } catch {
       getSelection().selectAllChildren($('helper-email'));
     }

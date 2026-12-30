@@ -31,61 +31,63 @@
   </svg>
 
   <main id="login" class="login" hidden>
+    <button type="button" class="language"></button>
     <form id="login-form">
       <img src="/icon.svg" alt="" width="72" height="72">
       <h1>My Player</h1>
       <input type="text" name="username" value="myplayer" autocomplete="username" hidden>
-      <label for="password">Password</label>
+      <label for="password" data-t>Password</label>
       <input id="password" type="password" name="password" autocomplete="current-password" required>
-      <button type="submit" class="primary">Sign in</button>
+      <button type="submit" class="primary" data-t>Sign in</button>
       <p id="login-error" role="alert"></p>
     </form>
   </main>
 
   <main id="setup" class="setup" hidden>
+    <button type="button" class="language"></button>
     <section id="setup-key" hidden>
-      <p class="step">Step 1 of 2</p>
-      <h1 tabindex="-1">Get a key from Google</h1>
-      <p>Your player needs its own key to open your music. It is free and needs no bank card. This step is easiest on a computer.</p>
+      <p class="step" data-t>Step 1 of 2</p>
+      <h1 tabindex="-1" data-t>Get a key from Google</h1>
+      <p data-t>Your player needs its own key to open your music. It is free and needs no bank card. This step is easiest on a computer.</p>
       <ol>
-        <li><strong>Create a project.</strong> Type any name, then press <b>Create</b>.
-          <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Create a project</a></li>
-        <li><strong>Turn on Google Drive.</strong> Check that your new project is selected at the top, then press <b>Enable</b>.
-          <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Turn on Google Drive</a></li>
-        <li><strong>Create a helper account.</strong> Google calls it a service account. It can only see what you share with it. Type any name, press <b>Create and continue</b>, then <b>Done</b>.
-          <a href="https://console.cloud.google.com/iam-admin/serviceaccounts/create" target="_blank" rel="noopener">Create a helper account</a></li>
-        <li><strong>Download its key.</strong> Click the account you just made, then <b>Keys</b>, <b>Add key</b>, <b>Create new key</b>, <b>JSON</b>, <b>Create</b>. A file is saved to your downloads.</li>
+        <li><strong data-t>Create a project.</strong> <span data-t>Type any name, then press <b>Create</b>.</span>
+          <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener" data-t>Create a project</a></li>
+        <li><strong data-t>Turn on Google Drive.</strong> <span data-t>Check that your new project is selected at the top, then press <b>Enable</b>.</span>
+          <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener" data-t>Turn on Google Drive</a></li>
+        <li><strong data-t>Create a helper account.</strong> <span data-t>Google calls it a service account. It can only see what you share with it. Type any name, press <b>Create and continue</b>, then <b>Done</b>.</span>
+          <a href="https://console.cloud.google.com/iam-admin/serviceaccounts/create" target="_blank" rel="noopener" data-t>Create a helper account</a></li>
+        <li><strong data-t>Download its key.</strong> <span data-t>Click the account you just made, then <b>Keys</b>, <b>Add key</b>, <b>Create new key</b>, <b>JSON</b>, <b>Create</b>. A file is saved to your downloads.</span></li>
       </ol>
-      <label class="primary file" id="key-label">Choose the key file<input id="key-file" type="file" accept=".json,application/json"></label>
+      <label class="primary file" id="key-label"><span data-t>Choose the key file</span><input id="key-file" type="file" accept=".json,application/json"></label>
       <p id="key-error" class="error" role="alert"></p>
     </section>
     <section id="setup-folder" hidden>
-      <p class="step">Step 2 of 2</p>
-      <h1 tabindex="-1">Share your music folder</h1>
+      <p class="step" data-t>Step 2 of 2</p>
+      <h1 tabindex="-1" data-t>Share your music folder</h1>
       <ol>
-        <li><strong>Copy this address.</strong> It belongs to your helper account.
-          <span class="copy"><code id="helper-email"></code><button type="button" id="copy-email">Copy</button></span></li>
-        <li><strong>Share the folder.</strong> In Google Drive, right-click your music folder and choose <b>Share</b>. Paste the address, pick <b>Viewer</b>, turn off <b>Notify people</b>, then press <b>Share</b>.
-          <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">Open Google Drive</a></li>
-        <li><strong>Come back here.</strong> Your folder appears below by itself.</li>
+        <li><strong data-t>Copy this address.</strong> <span data-t>It belongs to your helper account.</span>
+          <span class="copy"><code id="helper-email"></code><button type="button" id="copy-email" data-t>Copy</button></span></li>
+        <li><strong data-t>Share the folder.</strong> <span data-t>In Google Drive, right-click your music folder and choose <b>Share</b>. Paste the address, pick <b>Viewer</b>, turn off <b>Notify people</b>, then press <b>Share</b>.</span>
+          <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener" data-t>Open Google Drive</a></li>
+        <li><strong data-t>Come back here.</strong> <span data-t>Your folder appears below by itself.</span></li>
       </ol>
       <div id="shared-folders"></div>
       <p id="folder-status" role="status"></p>
-      <a id="drive-off" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener" hidden>Turn on Google Drive</a>
+      <a id="drive-off" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener" hidden data-t>Turn on Google Drive</a>
       <details>
-        <summary>My folder does not appear</summary>
-        <p>It can take a minute after sharing. You can also paste the folder's link here:</p>
-        <form id="folder-form"><input id="folder-link" aria-label="Google Drive folder link" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off" required><button class="primary">Use link</button></form>
-        <button type="button" id="other-key" class="link">Use a different Google key</button>
+        <summary data-t>My folder does not appear</summary>
+        <p data-t>It can take a minute after sharing. You can also paste the folder's link here:</p>
+        <form id="folder-form"><input id="folder-link" aria-label="Google Drive folder link" data-t-label="Google Drive folder link" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off" required><button class="primary" data-t>Use link</button></form>
+        <button type="button" id="other-key" class="link" data-t>Use a different Google key</button>
       </details>
-      <button type="button" id="setup-cancel" class="link" hidden>Keep my current folder</button>
+      <button type="button" id="setup-cancel" class="link" hidden data-t>Keep my current folder</button>
     </section>
     <section id="setup-done" hidden>
-      <h1 tabindex="-1">Your music is ready</h1>
+      <h1 tabindex="-1" data-t>Your music is ready</h1>
       <p id="setup-songs"></p>
-      <p>You can delete the key file from your downloads now.</p>
-      <p>On your phone, open this page's address, sign in, and choose <b>Add to Home screen</b> from the browser menu.</p>
-      <button type="button" id="setup-open" class="primary">Open my player</button>
+      <p data-t>You can delete the key file from your downloads now.</p>
+      <p data-t>On your phone, open this page's address, sign in, and choose <b>Add to Home screen</b> or <b>Install</b> from the browser menu.</p>
+      <button type="button" id="setup-open" class="primary" data-t>Open my player</button>
     </section>
   </main>
 
