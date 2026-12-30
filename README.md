@@ -41,3 +41,5 @@ The first deploy may ask you to choose a `workers.dev` name. It then prints your
 `npm run dev` runs it locally with your real Drive folder. `npm test` runs the tests, which use a fake Google Drive.
 
 `.dev.vars` holds your secrets. It is ignored by git; never share it.
+
+If music stops behind a locked screen, open `/#log` on the player's address in the same phone browser. It shows the last 200 playback events, stored only on that phone.

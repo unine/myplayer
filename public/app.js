@@ -24,7 +24,8 @@ const state = {
 };
 
 const REPEAT_MODES = ['off', 'all', 'one'];
-const PRELOAD_SECONDS = 40;
+const PRELOAD_AFTER_SECONDS = 15; // skipping quickly through songs should not download them all
+const PRELOAD_BEFORE_END_SECONDS = 40;
 const PRELOAD_MAX_BYTES = 40 * 1024 * 1024;
 
 const save = () => store.set('player', {
@@ -35,7 +36,40 @@ const save = () => store.set('player', {
   repeat: state.repeat,
 });
 
+/* ---------- event log ---------- */
+
+// Kept only on this device, for problems that happen behind a locked screen. Open /#log to read it.
+const events = store.get('log', []);
+function log(event) {
+  const time = new Date().toLocaleTimeString('en-GB');
+  events.push(`${time} ${document.hidden ? 'locked' : 'open  '} ${Math.round(audio.currentTime)}s ${event}`);
+  if (events.length > 200) events.shift();
+  store.set('log', events);
+}
+for (const type of ['playing', 'pause', 'ended', 'waiting', 'stalled', 'error']) audio.addEventListener(type, () => log(type));
+for (const type of ['visibilitychange', 'freeze', 'resume']) document.addEventListener(type, () => log(type));
+function showLog() {
+  $('log').hidden = location.hash !== '#log';
+  $('log').textContent = events.join('\n') || 'Nothing logged yet.';
+}
+addEventListener('hashchange', showLog);
+
 /* ---------- playback ---------- */
+
+// Android only protects a locked web page while its media keeps playing. If that
+// lapses between songs, Chrome may not claim it again from the background and the
+// page is frozen seconds later. A silent loop bridges the gap.
+const keepAlive = /Android/.test(navigator.userAgent) ? new Audio() : null;
+if (keepAlive) {
+  keepAlive.loop = true;
+  fetch('/silence.mp3')
+    .then((response) => response.blob())
+    .then((blob) => {
+      keepAlive.src = URL.createObjectURL(blob); // in memory, so looping never needs the network
+      if (wantPlay) keepAlive.play().catch(() => {});
+    })
+    .catch(() => {});
+}
 
 let pendingSeek = 0;
 let preloaded = null; // { id, url } — the next song, already downloaded
@@ -70,23 +104,42 @@ function load(id, { play = true, position = 0, isRetry = false } = {}) {
   }
   state.current = track;
   retried = isRetry;
-  wantPlay = play;
   pendingSeek = position;
   audio.src = activeBlob ?? `/api/stream/${id}`;
+  log(`load ${activeBlob ? 'downloaded' : 'streaming'}`);
   if (play) start();
+  else setWantPlay(false);
   if (oldBlob) URL.revokeObjectURL(oldBlob);
   showCurrent();
   save();
 }
 
+function setWantPlay(value) {
+  wantPlay = value;
+  if (keepAlive?.src) {
+    if (!value) keepAlive.pause();
+    else if (keepAlive.paused) keepAlive.play().catch(() => {});
+  }
+  showPlaying();
+}
+
+function stop() {
+  clearTimeout(retryTimer);
+  setWantPlay(false);
+  audio.pause();
+}
+
 function start() {
-  wantPlay = true;
+  setWantPlay(true);
   if (audio.error && state.current) {
     load(state.current.id, { position: audio.currentTime || pendingSeek });
     return;
   }
   audio.play().catch((error) => {
-    if (error.name === 'NotAllowedError') notify('Tap play to continue.');
+    if (error.name !== 'NotAllowedError') return;
+    log('play refused');
+    stop();
+    notify('Tap play to continue.');
   });
 }
 
@@ -97,7 +150,7 @@ function playFromList(id) {
   load(id);
 }
 
-const togglePlay = () => (audio.paused ? start() : audio.pause());
+const togglePlay = () => (wantPlay ? stop() : start());
 
 function next() {
   const id = nextId(state.order, state.current?.id, true);
@@ -142,6 +195,8 @@ audio.addEventListener('ended', () => {
     start();
   } else if (id) {
     load(id);
+  } else {
+    stop();
   }
 });
 
@@ -160,13 +215,18 @@ audio.addEventListener('error', () => {
 
 async function recover(id) {
   const response = await fetch('/api/tracks').catch(() => null);
-  if (state.current?.id !== id) return; // another song was picked meanwhile
+  if (state.current?.id !== id || !wantPlay) return; // paused, or another song was picked meanwhile
   if (response?.status === 401) return showLogin();
-  if (!response) return notify('No connection. Press play when you are back online.');
-  if (failedInARow >= 3) return notify('Several songs failed to play. Check Google Drive, then try again.');
+  if (!response || failedInARow >= 3) {
+    stop();
+    return notify(response
+      ? 'Several songs failed to play. Check Google Drive, then try again.'
+      : 'No connection. Press play when you are back online.');
+  }
   notify(`Skipped "${state.current.title}" because it would not play.`);
   const following = upcoming();
   if (following && following !== id) load(following);
+  else stop();
 }
 
 audio.addEventListener('loadedmetadata', () => {
@@ -179,16 +239,18 @@ let lastSave = 0;
 audio.addEventListener('timeupdate', () => {
   showTime();
   if (audio.currentTime > 1 && !audio.paused) failedInARow = 0;
-  if (!audio.paused && audio.duration - audio.currentTime < PRELOAD_SECONDS) preloadNext();
+  const remaining = audio.duration - audio.currentTime;
+  if (!audio.paused && (audio.currentTime > PRELOAD_AFTER_SECONDS || remaining < PRELOAD_BEFORE_END_SECONDS)) preloadNext();
   if (Date.now() - lastSave > 5000) {
     lastSave = Date.now();
     save();
   }
 });
-audio.addEventListener('play', showPlaying);
+// Something outside the page, such as a call ending, can start playback too.
+audio.addEventListener('play', () => { if (!wantPlay) setWantPlay(true); });
 audio.addEventListener('pause', () => {
-  if (audio.paused && !audio.error && !audio.ended) wantPlay = false;
-  showPlaying();
+  // A pause at the end of a song or after an error is not the listener's doing.
+  if (audio.paused && !audio.error && !audio.ended) setWantPlay(false);
   save();
 });
 addEventListener('pagehide', () => state.current && save());
@@ -196,7 +258,7 @@ addEventListener('pagehide', () => state.current && save());
 if ('mediaSession' in navigator) {
   const actions = {
     play: start,
-    pause: () => audio.pause(),
+    pause: stop,
     previoustrack: previous,
     nexttrack: next,
     seekto: ({ seekTime }) => { audio.currentTime = seekTime; },
@@ -240,7 +302,7 @@ function showTime() {
 }
 
 function showPlaying() {
-  const playing = !audio.paused;
+  const playing = wantPlay;
   $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
   $('play').querySelector('use').setAttribute('href', playing ? '#i-pause' : '#i-play');
   $('list').classList.toggle('playing', playing);
@@ -344,19 +406,28 @@ function setTracks(tracks) {
   showList();
 }
 
+function loadFailed(message) {
+  notify(message);
+  if (state.tracks.length) return;
+  // Nothing to show yet, so keep the reason on screen.
+  showApp();
+  $('empty').hidden = false;
+  $('empty').textContent = `${message} Tap refresh to try again.`;
+}
+
 async function refresh() {
   $('refresh').classList.add('busy');
   try {
     const response = await fetch('/api/tracks');
     if (response.status === 401) return showLogin();
     const data = await response.json();
-    if (!response.ok) return notify(data.error);
+    if (!response.ok) return loadFailed(data.error);
     store.set('tracks', data.tracks);
     showApp();
     setTracks(data.tracks);
     if (data.truncated) notify('Your Drive folder is very large, so some songs are not listed.');
   } catch {
-    notify('Could not reach the server. Check your connection.');
+    loadFailed('Could not reach the server. Check your connection.');
   } finally {
     $('refresh').classList.remove('busy');
   }
@@ -368,7 +439,7 @@ function showApp() {
 }
 
 function showLogin() {
-  audio.pause();
+  stop();
   $('app').hidden = true;
   $('login').hidden = false;
   $('password').focus();
@@ -396,7 +467,7 @@ $('login-form').addEventListener('submit', async (event) => {
 });
 
 $('logout').addEventListener('click', async () => {
-  audio.pause();
+  stop();
   const response = await fetch('/api/logout', { method: 'POST' }).catch(() => null);
   if (!response?.ok) return notify('Could not sign out. Check your connection.');
   localStorage.clear();
@@ -436,6 +507,7 @@ $('seek').addEventListener('change', () => {
 });
 
 showModes();
+showLog();
 const cachedTracks = store.get('tracks', null);
 if (cachedTracks) {
   // Show the last known library at once; refresh() corrects it.

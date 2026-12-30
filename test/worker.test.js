@@ -108,7 +108,7 @@ test('refuses files that are not audio, and reports missing ones', async () => {
 
 test('gets a new Google token when the old one is rejected', async () => {
   await signedIn('/api/tracks');
-  google.validToken = 'revoked';
+  google.validTokens.clear();
   assert.equal((await signedIn('/api/tracks')).status, 200);
 });
 

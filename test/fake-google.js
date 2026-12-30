@@ -10,7 +10,7 @@ const { publicKey, privateKey } = generateKeyPairSync('rsa', {
 export const serviceAccount = JSON.stringify({ client_email: 'player@test.iam.gserviceaccount.com', private_key: privateKey });
 
 export function fakeGoogle({ files, pageSize = 1000 }) {
-  const google = { tokensIssued: 0, validToken: null, requests: [] };
+  const google = { tokensIssued: 0, validTokens: new Set(), requests: [] };
   google.fetch = async (input, init = {}) => {
     const url = new URL(input);
     const headers = new Headers(init.headers);
@@ -20,10 +20,11 @@ export function fakeGoogle({ files, pageSize = 1000 }) {
       const verified = createVerify('RSA-SHA256').update(`${header}.${claims}`).verify(publicKey, signature, 'base64url');
       const { iat, exp, scope } = JSON.parse(Buffer.from(claims, 'base64url'));
       if (!verified || exp - iat > 3600 || !scope.endsWith('drive.readonly')) return Response.json({ error: 'invalid_grant' }, { status: 400 });
-      google.validToken = `token-${++google.tokensIssued}`;
-      return Response.json({ access_token: google.validToken, expires_in: 3600 });
+      const token = `token-${++google.tokensIssued}`;
+      google.validTokens.add(token);
+      return Response.json({ access_token: token, expires_in: 3600 });
     }
-    if (headers.get('Authorization') !== `Bearer ${google.validToken}`) return Response.json({ error: { message: 'bad token' } }, { status: 401 });
+    if (!google.validTokens.has(headers.get('Authorization')?.replace('Bearer ', ''))) return Response.json({ error: { message: 'bad token' } }, { status: 401 });
 
     const id = url.pathname.split('/files/')[1];
     if (!id) {

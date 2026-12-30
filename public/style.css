@@ -115,3 +115,4 @@ header {
 @media (prefers-reduced-motion: reduce) {
   .playing .bars i, #refresh.busy svg { animation: none; }
 }
+#log { position: fixed; inset: 0; z-index: 3; margin: 0; padding: 16px; overflow: auto; background: var(--bg); font-size: .8125rem; user-select: text; }
