@@ -33,7 +33,7 @@ The first deploy may ask you to choose a `workers.dev` name. It then prints your
 
 - **Add or remove songs:** change the Drive folder, then tap refresh in the player.
 - **Favourites:** tap the heart while a song plays.
-- **Playlists:** tap the three dots next to a song, then pick a playlist or create one. Auto-next stays inside the list you started from. Drive subfolders get their own buttons too.
+- **Playlists:** tap the three dots next to a song, then pick a playlist or create one. Auto-next stays inside the list you started from. The button under the search box switches between all songs, playlists and Drive subfolders.
 - **Sleep timer:** tap the moon. The music fades out after 15, 30 or 60 minutes, or stops at the end of the song.
 - **Artist names:** files named `Artist - Title.mp3` show both.
 - **Change the password:** run `npm run setup` and `npm run deploy` again. This signs out every device.

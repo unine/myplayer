@@ -414,29 +414,15 @@ function showFavourite() {
   $('favourite').setAttribute('aria-pressed', playlists.has(FAVOURITES, state.current?.id));
 }
 
-function showViews() {
+function viewName(view) {
+  const playlist = playlistOf(view);
+  if (playlist) return playlist.id === FAVOURITES ? '\u2665\uFE0E Favourites' : playlist.name;
+  return view === 'all' ? 'All songs' : view.slice('folder:'.length);
+}
+
+function showView() {
   if (!viewExists(state.view)) state.view = 'all';
-  const folders = [...new Set(state.tracks.map((t) => t.folder))].filter(Boolean);
-  const views = [
-    ['all', 'All songs'],
-    ...playlists.all.map(({ id, name }) => [`playlist:${id}`, id === FAVOURITES ? '\u2665\uFE0E Favourites' : `\u266A ${name}`]),
-    ...folders.map((folder) => [`folder:${folder}`, folder]),
-  ];
-  const { scrollLeft } = $('folders');
-  $('folders').hidden = false;
-  $('folders').replaceChildren(...views.map(([view, label]) => {
-    const button = element('button', '', label);
-    button.type = 'button';
-    button.setAttribute('aria-pressed', view === state.view);
-    button.addEventListener('click', () => {
-      state.view = view;
-      for (const other of $('folders').children) other.setAttribute('aria-pressed', other === button);
-      showList();
-      scrollTo(0, 0);
-    });
-    return button;
-  }));
-  $('folders').scrollLeft = scrollLeft;
+  $('view-name').textContent = viewName(state.view);
 }
 
 function emptyMessage(searching) {
@@ -485,7 +471,7 @@ function playlistsChanged() {
   store.set('playlists', playlists.all);
   updateQueue();
   const viewed = state.view;
-  showViews();
+  showView();
   showFavourite();
   if (viewed.startsWith('playlist:')) return showList();
   // Elsewhere only the hearts can differ, so leave the long list and its scroll position alone.
@@ -503,11 +489,11 @@ function openSheet(title, ...content) {
 }
 sheet.addEventListener('click', (event) => { if (event.target === sheet) sheet.close(); });
 
-function option(label, pressed, onClick) {
+function option(label, pressed, onClick, detail) {
   const button = element('button', 'option');
   button.type = 'button';
   button.setAttribute('aria-pressed', pressed);
-  button.append(element('span', '', label), icon('check'));
+  button.append(element('span', '', label), ...(detail === undefined ? [] : [element('small', '', String(detail))]), icon('check'));
   button.addEventListener('click', () => onClick(button));
   return button;
 }
@@ -532,6 +518,31 @@ function nameForm(label, value, action, onSubmit) {
     if (name) onSubmit(name);
   });
   return form;
+}
+
+function openViewMenu() {
+  const choice = (view) => option(viewName(view), view === state.view, () => {
+    state.view = view;
+    sheet.close();
+    showView();
+    showList();
+    scrollTo(0, 0);
+  }, viewTracks(view).length);
+  const section = (title, views) => (views.length ? [element('h3', '', title), ...views.map(choice)] : []);
+  const own = playlists.all.filter(({ id }) => id !== FAVOURITES).map(({ id }) => `playlist:${id}`);
+  const folders = [...new Set(state.tracks.map((t) => t.folder))].filter(Boolean).map((folder) => `folder:${folder}`);
+  openSheet(
+    'Choose what to show',
+    choice('all'),
+    choice(`playlist:${FAVOURITES}`),
+    ...section('Playlists', own),
+    ...section('Folders', folders),
+    closeButton('Close'),
+  );
+  // Long lists open at the current choice.
+  const current = $('sheet-body').querySelector('[aria-pressed="true"]');
+  current?.focus({ preventScroll: true });
+  current?.scrollIntoView({ block: 'center' });
 }
 
 function openSongMenu(track) {
@@ -574,7 +585,7 @@ function setTracks(tracks) {
     state.order = buildOrder(viewIds(state.queueView), saved.id, state.shuffle);
     load(saved.id, { play: false, position: saved.position ?? 0 });
   }
-  showViews();
+  showView();
   showList();
 }
 
@@ -592,7 +603,7 @@ async function refresh() {
   try {
     const response = await fetch('/api/tracks');
     if (response.status === 401) return showLogin();
-    playlists.load().catch((error) => notify(`Playlists: ${error.message}`));
+    playlists.load().catch(() => notify('Could not update your playlists. Tap refresh to try again.'));
     const data = await response.json();
     if (!response.ok) return loadFailed(data.error);
     store.set('tracks', data.tracks);
@@ -661,6 +672,7 @@ $('list').addEventListener('click', (event) => {
 $('favourite').addEventListener('click', () => playlists.toggle(FAVOURITES, state.current.id));
 $('now-more').addEventListener('click', () => openSongMenu(state.current));
 $('sleep').addEventListener('click', openSleepMenu);
+$('view').addEventListener('click', openViewMenu);
 $('rename').addEventListener('click', () => {
   const { id, name } = playlistOf(state.view);
   openSheet('Rename playlist', nameForm('Playlist name', name, 'Save', (next) => {

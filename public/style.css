@@ -58,12 +58,12 @@ header {
 #logout { margin-right: -10px; }
 #refresh.busy svg { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
-#folders { display: flex; gap: 8px; overflow-x: auto; margin: 10px -16px 0; padding: 0 16px; scrollbar-width: none; }
-#folders button {
-  flex: none; min-height: 40px; padding: 0 16px; border-radius: 20px;
+#view {
+  width: 100%; min-height: 48px; margin-top: 8px; padding: 0 14px; border-radius: 10px;
+  display: flex; align-items: center; gap: 10px; text-align: left; font-weight: 600;
   border: 1px solid var(--line); background: var(--surface);
 }
-#folders button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+#view span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 #app main { flex: 1; padding: 0 8px 16px; }
 #list { list-style: none; margin: 0; padding: 0; }
@@ -131,8 +131,10 @@ header {
 #sheet > div { padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); }
 #sheet h2 { margin: 0 0 8px; font-size: 1.125rem; line-height: 1.4; overflow-wrap: anywhere; }
 #sheet p { margin: 0 0 16px; color: var(--muted); }
-#sheet .option { width: 100%; padding: 0; min-height: 52px; display: flex; align-items: center; gap: 12px; text-align: left; border-bottom: 1px solid var(--line); }
+#sheet .option { width: 100%; padding: 6px 0; min-height: 52px; display: flex; align-items: center; gap: 12px; text-align: left; border-bottom: 1px solid var(--line); }
 #sheet .option span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#sheet .option small { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+#sheet h3 { margin: 20px 0 0; font-size: .875rem; font-weight: 600; color: var(--muted); }
 #sheet .option svg { color: var(--accent); visibility: hidden; }
 #sheet .option[aria-pressed="true"] svg { visibility: visible; }
 #sheet form { display: flex; gap: 8px; margin-top: 14px; }

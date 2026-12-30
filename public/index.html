@@ -25,6 +25,7 @@
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.500 4.200 12.700a4.900 4.900 0 0 1 0-7 4.900 4.900 0 0 1 7 0l.8.8.8-.8a4.900 4.900 0 0 1 7 7z" class="line"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></g></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z" class="line"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9.500 6 6 6-6" class="line"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500" class="line"/></symbol>
     <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" class="line"/></symbol>
   </svg>
@@ -51,7 +52,7 @@
         <button id="logout" class="icon" aria-label="Sign out"><svg><use href="#i-out"/></svg></button>
       </div>
       <input id="search" type="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off">
-      <nav id="folders" aria-label="Playlists and folders" hidden></nav>
+      <button id="view" aria-haspopup="dialog"><span id="view-name">All songs</span><svg><use href="#i-down"/></svg></button>
       <div id="playlist-bar" hidden>
         <span id="playlist-count"></span>
         <button id="rename">Rename</button>
