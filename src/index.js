@@ -1,5 +1,6 @@
 import { clearedCookie, hasSession, passwordMatches, sessionCookie } from './auth.js';
 import { DriveError, listTracks, streamTrack } from './drive.js';
+import { playlistRoute } from './playlists.js';
 
 const json = (data, status = 200, headers = {}) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
@@ -25,6 +26,10 @@ async function route(request, env) {
   }
   if (!(await hasSession(request, env))) return json({ error: 'Please sign in.' }, 401);
 
+  if (/^\/api\/playlists(\/|$)/.test(pathname)) {
+    const result = await playlistRoute(request, env.DB);
+    if (result) return json(result.body, result.status);
+  }
   if (request.method === 'GET') {
     if (pathname === '/api/tracks') {
       // Renewing the cookie here means regular listeners never have to sign in again.

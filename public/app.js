@@ -1,4 +1,6 @@
+import { FAVOURITES, createPlaylists } from './playlists.js';
 import { buildOrder, nextId, previousId, reconcile } from './queue.js';
+import { createSleepTimer } from './sleep.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = $('audio');
@@ -12,11 +14,12 @@ const store = {
 };
 
 const saved = store.get('player', {});
+// A view is 'all', 'folder:<path>' or 'playlist:<id>'.
 const state = {
   tracks: [],
   byId: new Map(),
-  viewFolder: null, // null shows every song
-  queueFolder: saved.queueFolder ?? null, // what auto-next runs through
+  view: 'all', // what the list shows
+  queueView: saved.queueView ?? 'all', // what auto-next runs through
   order: [],
   current: null,
   shuffle: saved.shuffle ?? false,
@@ -31,9 +34,16 @@ const PRELOAD_MAX_BYTES = 40 * 1024 * 1024;
 const save = () => store.set('player', {
   id: state.current?.id,
   position: audio.currentTime || pendingSeek || 0,
-  queueFolder: state.queueFolder,
+  queueView: state.queueView,
   shuffle: state.shuffle,
   repeat: state.repeat,
+});
+
+const sleep = createSleepTimer();
+const playlists = createPlaylists({
+  initial: store.get('playlists', [{ id: FAVOURITES, name: 'Favourites', trackIds: [] }]),
+  onChange: playlistsChanged,
+  onError: notify,
 });
 
 /* ---------- event log ---------- */
@@ -79,7 +89,21 @@ let wantPlay = false; // browsers also report 'paused' when a song fails, so tra
 let failedInARow = 0;
 let retryTimer;
 
-const folderIds = (folder) => state.tracks.filter((t) => folder === null || t.folder === folder).map((t) => t.id);
+const playlistOf = (view) => (view.startsWith('playlist:') ? playlists.get(view.slice(9)) : undefined);
+
+function viewTracks(view) {
+  if (view.startsWith('folder:')) return state.tracks.filter((t) => t.folder === view.slice(7));
+  if (view.startsWith('playlist:')) return (playlistOf(view)?.trackIds ?? []).map((id) => state.byId.get(id)).filter(Boolean);
+  return state.tracks;
+}
+const viewIds = (view) => viewTracks(view).map((t) => t.id);
+const viewExists = (view) => (view.startsWith('folder:') ? viewTracks(view).length > 0 : view === 'all' || Boolean(playlistOf(view)));
+
+function updateQueue() {
+  if (!viewExists(state.queueView)) state.queueView = 'all';
+  state.order = reconcile(state.order, viewIds(state.queueView), state.shuffle, state.current?.id);
+}
+
 const upcoming = () => nextId(state.order, state.current?.id, state.repeat === 'all');
 
 function dropPreload() {
@@ -99,10 +123,11 @@ function load(id, { play = true, position = 0, isRetry = false } = {}) {
   if (preloaded?.id === id && preloaded.url) {
     activeBlob = preloaded.url;
     preloaded = null;
-  } else {
+  } else if (id !== state.current?.id) { // reloading the same song still leads to the same next one
     dropPreload();
   }
   state.current = track;
+  updateQueue();
   retried = isRetry;
   pendingSeek = position;
   audio.src = activeBlob ?? `/api/stream/${id}`;
@@ -130,6 +155,7 @@ function stop() {
 }
 
 function start() {
+  if (sleep.expired) endSleep(); // ran out while paused
   setWantPlay(true);
   if (audio.error && state.current) {
     load(state.current.id, { position: audio.currentTime || pendingSeek });
@@ -144,8 +170,8 @@ function start() {
 }
 
 function playFromList(id) {
-  state.queueFolder = state.viewFolder;
-  state.order = buildOrder(folderIds(state.queueFolder), id, state.shuffle);
+  state.queueView = state.view;
+  state.order = buildOrder(viewIds(state.queueView), id, state.shuffle);
   failedInARow = 0;
   load(id);
 }
@@ -183,7 +209,20 @@ async function preloadNext() {
   } catch { /* the song will stream normally instead */ }
 }
 
+function endSleep() {
+  sleep.clear();
+  audio.volume = 1;
+  showSleep();
+}
+
 audio.addEventListener('ended', () => {
+  if (sleep.atSongEnd) {
+    endSleep();
+    const following = upcoming();
+    if (following) load(following, { play: false });
+    else stop();
+    return;
+  }
   if (state.repeat === 'one') {
     audio.currentTime = 0;
     start();
@@ -239,6 +278,15 @@ let lastSave = 0;
 audio.addEventListener('timeupdate', () => {
   showTime();
   if (audio.currentTime > 1 && !audio.paused) failedInARow = 0;
+  if (sleep.active && wantPlay) {
+    if (sleep.expired) {
+      stop();
+      endSleep();
+      return;
+    }
+    audio.volume = sleep.volume;
+    showSleep();
+  }
   const remaining = audio.duration - audio.currentTime;
   if (!audio.paused && (audio.currentTime > PRELOAD_AFTER_SECONDS || remaining < PRELOAD_BEFORE_END_SECONDS)) preloadNext();
   if (Date.now() - lastSave > 5000) {
@@ -317,6 +365,7 @@ function showCurrent() {
   document.title = `${title} · My Player`;
   $('list').querySelector('.current')?.classList.remove('current');
   $('list').querySelector(`[data-id="${id}"]`)?.classList.add('current');
+  showFavourite();
   showTime();
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -342,51 +391,177 @@ const element = (tag, className, text) => {
   return node;
 };
 
-function showFolders() {
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function showSleep() {
+  const label = sleep.atSongEnd ? 'end' : sleep.active ? `${sleep.minutesLeft}m` : '';
+  const badge = $('sleep').querySelector('b');
+  if (badge.textContent === label) return;
+  badge.textContent = label;
+  badge.hidden = !label;
+  $('sleep').classList.toggle('on', sleep.active);
+  $('sleep').setAttribute('aria-label', sleep.atSongEnd ? 'Sleep timer: end of this song'
+    : sleep.active ? `Sleep timer: ${sleep.minutesLeft} minutes left` : 'Sleep timer');
+}
+
+function showFavourite() {
+  $('favourite').setAttribute('aria-pressed', playlists.has(FAVOURITES, state.current?.id));
+}
+
+function showViews() {
+  if (!viewExists(state.view)) state.view = 'all';
   const folders = [...new Set(state.tracks.map((t) => t.folder))].filter(Boolean);
-  if (state.viewFolder !== null && !folders.includes(state.viewFolder)) state.viewFolder = null;
-  $('folders').hidden = folders.length === 0;
-  $('folders').replaceChildren(...[null, ...folders].map((folder) => {
-    const button = element('button', '', folder ?? 'All songs');
+  const views = [
+    ['all', 'All songs'],
+    ...playlists.all.map(({ id, name }) => [`playlist:${id}`, id === FAVOURITES ? '\u2665\uFE0E Favourites' : `\u266A ${name}`]),
+    ...folders.map((folder) => [`folder:${folder}`, folder]),
+  ];
+  const { scrollLeft } = $('folders');
+  $('folders').hidden = false;
+  $('folders').replaceChildren(...views.map(([view, label]) => {
+    const button = element('button', '', label);
     button.type = 'button';
-    button.setAttribute('aria-pressed', folder === state.viewFolder);
+    button.setAttribute('aria-pressed', view === state.view);
     button.addEventListener('click', () => {
-      state.viewFolder = folder;
+      state.view = view;
       for (const other of $('folders').children) other.setAttribute('aria-pressed', other === button);
       showList();
       scrollTo(0, 0);
     });
     return button;
   }));
+  $('folders').scrollLeft = scrollLeft;
+}
+
+function emptyMessage(searching) {
+  if (searching) return 'No songs match that search.';
+  if (state.view === `playlist:${FAVOURITES}`) return 'No favourites yet. Tap the heart while a song is playing.';
+  if (playlistOf(state.view)) return 'This playlist is empty. Tap the three dots next to a song to add it.';
+  return 'No songs here yet. Add MP3s to your Drive folder, then tap refresh.';
 }
 
 function showList() {
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
-  const visible = state.tracks.filter((t) => {
-    if (state.viewFolder !== null && t.folder !== state.viewFolder) return false;
+  const inView = viewTracks(state.view);
+  const visible = inView.filter((t) => {
     const text = `${t.title} ${t.artist} ${t.folder}`.toLowerCase();
     return words.every((word) => text.includes(word));
   });
+  const favourites = new Set(playlists.get(FAVOURITES)?.trackIds);
   $('list').replaceChildren(...visible.map((track) => {
-    const item = element('li');
-    const button = element('button', track.id === state.current?.id ? 'current' : '');
+    const item = element('li', favourites.has(track.id) ? 'fav' : '');
+    const button = element('button', track.id === state.current?.id ? 'song current' : 'song');
     button.type = 'button';
     button.dataset.id = track.id;
     const text = element('span', 'text');
     text.append(element('span', 'title', track.title));
-    const detail = [track.artist, state.viewFolder === null && track.folder].filter(Boolean).join(' · ');
+    const detail = [track.artist, !state.view.startsWith('folder:') && track.folder].filter(Boolean).join(' · ');
     if (detail) text.append(element('span', 'artist', detail));
     const bars = element('span', 'bars');
     bars.append(element('i'), element('i'), element('i'));
     button.append(text, bars);
-    item.append(button);
+    const more = element('button', 'more icon');
+    more.type = 'button';
+    more.setAttribute('aria-label', `Add ${track.title} to a playlist`);
+    more.append(icon('more'));
+    item.append(button, more);
     return item;
   }));
   $('count').textContent = `${state.tracks.length} ${state.tracks.length === 1 ? 'song' : 'songs'}`;
+  const own = playlistOf(state.view);
+  $('playlist-bar').hidden = !own || own.id === FAVOURITES;
+  $('playlist-count').textContent = `${inView.length} ${inView.length === 1 ? 'song' : 'songs'}`;
   $('empty').hidden = visible.length > 0;
-  $('empty').textContent = words.length
-    ? 'No songs match that search.'
-    : 'No songs here yet. Add MP3s to your Drive folder, then tap refresh.';
+  $('empty').textContent = emptyMessage(words.length > 0);
+}
+
+function playlistsChanged() {
+  store.set('playlists', playlists.all);
+  updateQueue();
+  const viewed = state.view;
+  showViews();
+  showFavourite();
+  if (viewed.startsWith('playlist:')) return showList();
+  // Elsewhere only the hearts can differ, so leave the long list and its scroll position alone.
+  const favourites = new Set(playlists.get(FAVOURITES)?.trackIds);
+  for (const item of $('list').children) item.classList.toggle('fav', favourites.has(item.firstChild.dataset.id));
+}
+
+/* ---------- menus ---------- */
+
+const sheet = $('sheet');
+function openSheet(title, ...content) {
+  $('sheet-title').textContent = title;
+  $('sheet-body').replaceChildren(...content);
+  if (!sheet.open) sheet.showModal();
+}
+sheet.addEventListener('click', (event) => { if (event.target === sheet) sheet.close(); });
+
+function option(label, pressed, onClick) {
+  const button = element('button', 'option');
+  button.type = 'button';
+  button.setAttribute('aria-pressed', pressed);
+  button.append(element('span', '', label), icon('check'));
+  button.addEventListener('click', () => onClick(button));
+  return button;
+}
+
+function closeButton(label) {
+  const button = element('button', 'plain', label);
+  button.type = 'button';
+  button.addEventListener('click', () => sheet.close());
+  return button;
+}
+
+function nameForm(label, value, action, onSubmit) {
+  const form = element('form');
+  const input = element('input');
+  Object.assign(input, { value, placeholder: label, maxLength: 60, required: true, autocomplete: 'off' });
+  input.setAttribute('aria-label', label);
+  const button = element('button', 'primary', action);
+  form.append(input, button);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = input.value.trim();
+    if (name) onSubmit(name);
+  });
+  return form;
+}
+
+function openSongMenu(track) {
+  openSheet(
+    track.title,
+    ...playlists.all.map(({ id, name }) => option(name, playlists.has(id, track.id), (button) => {
+      button.setAttribute('aria-pressed', playlists.toggle(id, track.id));
+    })),
+    nameForm('New playlist name', '', 'Create', (name) => {
+      playlists.toggle(playlists.create(name), track.id);
+      openSongMenu(track);
+    }),
+    closeButton('Done'),
+  );
+}
+
+function openSleepMenu() {
+  const choose = (set) => () => {
+    endSleep();
+    set?.();
+    showSleep();
+    sheet.close();
+  };
+  openSheet(
+    sleep.minutesLeft ? `Music stops in ${sleep.minutesLeft} min` : 'Stop the music after',
+    ...[15, 30, 60].map((minutes) => option(`${minutes} minutes`, false, choose(() => sleep.setMinutes(minutes)))),
+    option('End of this song', sleep.atSongEnd, choose(sleep.setSongEnd)),
+    ...(sleep.active ? [option('Turn off timer', false, choose())] : []),
+    closeButton('Close'),
+  );
 }
 
 /* ---------- library and sign-in ---------- */
@@ -394,15 +569,12 @@ function showList() {
 function setTracks(tracks) {
   state.tracks = tracks;
   state.byId = new Map(tracks.map((t) => [t.id, t]));
-  if (state.queueFolder !== null && !tracks.some((t) => t.folder === state.queueFolder)) state.queueFolder = null;
-  const ids = folderIds(state.queueFolder);
-  if (state.current) {
-    state.order = reconcile(state.order, ids, state.shuffle);
-  } else if (state.byId.has(saved.id)) {
-    state.order = buildOrder(ids, saved.id, state.shuffle);
+  updateQueue();
+  if (!state.current && state.byId.has(saved.id)) {
+    state.order = buildOrder(viewIds(state.queueView), saved.id, state.shuffle);
     load(saved.id, { play: false, position: saved.position ?? 0 });
   }
-  showFolders();
+  showViews();
   showList();
 }
 
@@ -420,6 +592,7 @@ async function refresh() {
   try {
     const response = await fetch('/api/tracks');
     if (response.status === 401) return showLogin();
+    playlists.load().catch((error) => notify(`Playlists: ${error.message}`));
     const data = await response.json();
     if (!response.ok) return loadFailed(data.error);
     store.set('tracks', data.tracks);
@@ -480,15 +653,37 @@ $('search').addEventListener('input', showList);
 $('list').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.id === state.current?.id && state.queueFolder === state.viewFolder) togglePlay();
-  else playFromList(button.dataset.id);
+  const { id } = button.closest('li').firstChild.dataset;
+  if (button.classList.contains('more')) openSongMenu(state.byId.get(id));
+  else if (id === state.current?.id && state.queueView === state.view) togglePlay();
+  else playFromList(id);
+});
+$('favourite').addEventListener('click', () => playlists.toggle(FAVOURITES, state.current.id));
+$('now-more').addEventListener('click', () => openSongMenu(state.current));
+$('sleep').addEventListener('click', openSleepMenu);
+$('rename').addEventListener('click', () => {
+  const { id, name } = playlistOf(state.view);
+  openSheet('Rename playlist', nameForm('Playlist name', name, 'Save', (next) => {
+    playlists.rename(id, next);
+    sheet.close();
+  }), closeButton('Cancel'));
+});
+$('delete').addEventListener('click', () => {
+  const { id, name } = playlistOf(state.view);
+  const confirm = element('button', 'primary wide', 'Delete playlist');
+  confirm.type = 'button';
+  confirm.addEventListener('click', () => {
+    playlists.remove(id);
+    sheet.close();
+  });
+  openSheet(`Delete "${name}"?`, element('p', '', 'The songs stay in your Google Drive.'), confirm, closeButton('Cancel'));
 });
 $('play').addEventListener('click', togglePlay);
 $('next').addEventListener('click', next);
 $('prev').addEventListener('click', previous);
 $('shuffle').addEventListener('click', () => {
   state.shuffle = !state.shuffle;
-  state.order = buildOrder(folderIds(state.queueFolder), state.current?.id, state.shuffle);
+  state.order = buildOrder(viewIds(state.queueView), state.current?.id, state.shuffle);
   showModes();
   save();
 });
@@ -499,7 +694,7 @@ $('repeat').addEventListener('click', () => {
 });
 $('seek').addEventListener('input', () => {
   scrubbing = true;
-  $('elapsed').textContent = clock($('seek').value);
+  $('elapsed').textContent = clock(Number($('seek').value));
 });
 $('seek').addEventListener('change', () => {
   scrubbing = false;

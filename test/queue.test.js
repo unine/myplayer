@@ -20,6 +20,13 @@ test('shuffle starts from the current song and plays every song once', () => {
 });
 
 test('a refreshed library keeps the shuffle going', () => {
-  assert.deepEqual(reconcile(['c', 'a', 'gone', 'b'], ['a', 'b', 'c', 'new'], true), ['c', 'a', 'b', 'new']);
-  assert.deepEqual(reconcile(['c', 'a'], ['a', 'b', 'c'], false), ['a', 'b', 'c']);
+  assert.deepEqual(reconcile(['c', 'a', 'gone', 'b'], ['a', 'b', 'c', 'new'], true, 'c'), ['c', 'a', 'b', 'new']);
+  assert.deepEqual(reconcile(['c', 'a'], ['a', 'b', 'c'], false, 'c'), ['a', 'b', 'c']);
+});
+
+test('removing the playing song from its playlist still leads to the song after it', () => {
+  const order = reconcile(['a', 'b', 'c'], ['a', 'c'], false, 'b');
+  assert.equal(nextId(order, 'b', false), 'c');
+  assert.equal(nextId(reconcile(['a', 'b', 'c'], ['b', 'c'], true, 'a'), 'a', false), 'b');
+  assert.equal(nextId(reconcile(['a'], [], false, 'a'), 'a', false), null);
 });

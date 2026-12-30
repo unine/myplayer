@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "setup": "node scripts/setup.mjs",
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy --secrets-file .dev.vars",
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy --secrets-file .dev.vars",
     "test": "node --test \"test/*.test.js\""
   },
   "devDependencies": {

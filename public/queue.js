@@ -16,12 +16,22 @@ export function buildOrder(ids, currentId, shuffle, random) {
   return ids.includes(currentId) ? [currentId, ...rest] : rest;
 }
 
-/** Fits an existing order to a refreshed library without disturbing a shuffle in progress. */
-export function reconcile(order, ids, shuffle, random) {
-  if (!shuffle) return [...ids];
+/**
+ * Fits an existing order to a changed list without disturbing a shuffle in progress.
+ * If the playing song was removed, it keeps its place so the song after it still comes next.
+ */
+export function reconcile(order, ids, shuffle, currentId, random) {
   const available = new Set(ids);
   const known = new Set(order);
-  return [...order.filter((id) => available.has(id)), ...shuffled(ids.filter((id) => !known.has(id)), random)];
+  const result = shuffle
+    ? [...order.filter((id) => available.has(id)), ...shuffled(ids.filter((id) => !known.has(id)), random)]
+    : [...ids];
+  const place = order.indexOf(currentId);
+  if (place >= 0 && !available.has(currentId)) {
+    const before = order.slice(0, place).findLast((id) => available.has(id));
+    result.splice(result.indexOf(before) + 1, 0, currentId);
+  }
+  return result;
 }
 
 /** The song after currentId, or null when the list is finished. */
