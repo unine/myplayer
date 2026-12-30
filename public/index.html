@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>My Player</title>
+  <meta name="theme-color" content="#eef1ec" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121815" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-title" content="My Player">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg hidden>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM17 5h2.5v14H17z" fill="currentColor"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5v14L9 12zM4.500 5H7v14H4.500z" fill="currentColor"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.500c5 0 6 10 11 10H21M3 17h3.500c1.700 0 2.900-1.200 3.900-2.800M13.500 9.800C14.500 8.200 15.800 7 17.500 7H21M18 4l3 3-3 3M18 14l3 3-3 3" class="line"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3" class="line"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.300-5.600L20 8.500M20 4v4.500h-4.500" class="line"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" class="line"/></symbol>
+  </svg>
+
+  <main id="login" class="login" hidden>
+    <form id="login-form">
+      <img src="/icon.svg" alt="" width="72" height="72">
+      <h1>My Player</h1>
+      <input type="text" name="username" value="myplayer" autocomplete="username" hidden>
+      <label for="password">Password</label>
+      <input id="password" type="password" name="password" autocomplete="current-password" required>
+      <button type="submit" class="primary">Sign in</button>
+      <p id="login-error" role="alert"></p>
+    </form>
+  </main>
+
+  <div id="app" hidden>
+    <header>
+      <div class="bar">
+        <h1>My Player</h1>
+        <span id="count"></span>
+        <button id="refresh" class="icon" aria-label="Check Drive for new songs"><svg><use href="#i-refresh"/></svg></button>
+        <button id="logout" class="icon" aria-label="Sign out"><svg><use href="#i-out"/></svg></button>
+      </div>
+      <input id="search" type="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off">
+      <nav id="folders" aria-label="Folders" hidden></nav>
+    </header>
+    <main>
+      <ul id="list"></ul>
+      <p id="empty" hidden></p>
+    </main>
+    <p id="notice" role="status"></p>
+    <footer id="player" hidden>
+      <div class="now">
+        <strong id="now-title"></strong>
+        <span id="now-artist"></span>
+      </div>
+      <div class="scrub">
+        <span id="elapsed">0:00</span>
+        <input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position in song">
+        <span id="duration">0:00</span>
+      </div>
+      <div class="controls">
+        <button id="shuffle" class="icon" aria-label="Shuffle" aria-pressed="false"><svg><use href="#i-shuffle"/></svg></button>
+        <button id="prev" class="icon" aria-label="Previous song"><svg><use href="#i-prev"/></svg></button>
+        <button id="play" class="primary" aria-label="Play"><svg><use href="#i-play"/></svg></button>
+        <button id="next" class="icon" aria-label="Next song"><svg><use href="#i-next"/></svg></button>
+        <button id="repeat" class="icon" aria-label="Repeat: off" aria-pressed="false"><svg><use href="#i-repeat"/></svg><b hidden>1</b></button>
+      </div>
+    </footer>
+  </div>
+  <audio id="audio" preload="metadata"></audio>
+</body>
+</html>
