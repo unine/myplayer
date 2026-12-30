@@ -27,7 +27,7 @@
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z" class="line"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9.500 6 6 6-6" class="line"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500" class="line"/></symbol>
-    <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" class="line"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" class="line"/><circle cx="16" cy="7" r="2.500" class="line"/><circle cx="8" cy="17" r="2.500" class="line"/></symbol>
   </svg>
 
   <main id="login" class="login" hidden>
@@ -42,6 +42,53 @@
     </form>
   </main>
 
+  <main id="setup" class="setup" hidden>
+    <section id="setup-key" hidden>
+      <p class="step">Step 1 of 2</p>
+      <h1 tabindex="-1">Get a key from Google</h1>
+      <p>Your player needs its own key to open your music. It is free and needs no bank card. This step is easiest on a computer.</p>
+      <ol>
+        <li><strong>Create a project.</strong> Type any name, then press <b>Create</b>.
+          <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Create a project</a></li>
+        <li><strong>Turn on Google Drive.</strong> Check that your new project is selected at the top, then press <b>Enable</b>.
+          <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Turn on Google Drive</a></li>
+        <li><strong>Create a helper account.</strong> Google calls it a service account. It can only see what you share with it. Type any name, press <b>Create and continue</b>, then <b>Done</b>.
+          <a href="https://console.cloud.google.com/iam-admin/serviceaccounts/create" target="_blank" rel="noopener">Create a helper account</a></li>
+        <li><strong>Download its key.</strong> Click the account you just made, then <b>Keys</b>, <b>Add key</b>, <b>Create new key</b>, <b>JSON</b>, <b>Create</b>. A file is saved to your downloads.</li>
+      </ol>
+      <label class="primary file" id="key-label">Choose the key file<input id="key-file" type="file" accept=".json,application/json"></label>
+      <p id="key-error" class="error" role="alert"></p>
+    </section>
+    <section id="setup-folder" hidden>
+      <p class="step">Step 2 of 2</p>
+      <h1 tabindex="-1">Share your music folder</h1>
+      <ol>
+        <li><strong>Copy this address.</strong> It belongs to your helper account.
+          <span class="copy"><code id="helper-email"></code><button type="button" id="copy-email">Copy</button></span></li>
+        <li><strong>Share the folder.</strong> In Google Drive, right-click your music folder and choose <b>Share</b>. Paste the address, pick <b>Viewer</b>, turn off <b>Notify people</b>, then press <b>Share</b>.
+          <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">Open Google Drive</a></li>
+        <li><strong>Come back here.</strong> Your folder appears below by itself.</li>
+      </ol>
+      <div id="shared-folders"></div>
+      <p id="folder-status" role="status"></p>
+      <a id="drive-off" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener" hidden>Turn on Google Drive</a>
+      <details>
+        <summary>My folder does not appear</summary>
+        <p>It can take a minute after sharing. You can also paste the folder's link here:</p>
+        <form id="folder-form"><input id="folder-link" aria-label="Google Drive folder link" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off" required><button class="primary">Use link</button></form>
+        <button type="button" id="other-key" class="link">Use a different Google key</button>
+      </details>
+      <button type="button" id="setup-cancel" class="link" hidden>Keep my current folder</button>
+    </section>
+    <section id="setup-done" hidden>
+      <h1 tabindex="-1">Your music is ready</h1>
+      <p id="setup-songs"></p>
+      <p>You can delete the key file from your downloads now.</p>
+      <p>On your phone, open this page's address, sign in, and choose <b>Add to Home screen</b> from the browser menu.</p>
+      <button type="button" id="setup-open" class="primary">Open my player</button>
+    </section>
+  </main>
+
   <div id="app" hidden>
     <header>
       <div class="bar">
@@ -49,7 +96,7 @@
         <span id="count"></span>
         <button id="sleep" class="icon" aria-label="Sleep timer"><svg><use href="#i-moon"/></svg><b hidden></b></button>
         <button id="refresh" class="icon" aria-label="Check Drive for new songs"><svg><use href="#i-refresh"/></svg></button>
-        <button id="logout" class="icon" aria-label="Sign out"><svg><use href="#i-out"/></svg></button>
+        <button id="settings" class="icon" aria-label="Settings"><svg><use href="#i-settings"/></svg></button>
       </div>
       <input id="search" type="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off">
       <button id="view" aria-haspopup="dialog"><span id="view-name">All songs</span><svg><use href="#i-down"/></svg></button>

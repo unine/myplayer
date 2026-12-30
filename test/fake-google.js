@@ -9,8 +9,9 @@ const { publicKey, privateKey } = generateKeyPairSync('rsa', {
 
 export const serviceAccount = JSON.stringify({ client_email: 'player@test.iam.gserviceaccount.com', private_key: privateKey });
 
-export function fakeGoogle({ files, pageSize = 1000 }) {
-  const google = { tokensIssued: 0, validTokens: new Set(), requests: [] };
+/** Set `driveOff` to act like a project where the Drive API was never enabled. Files with `shared` count as shared with the player. */
+export function fakeGoogle({ files, pageSize = 1000, driveOff = false }) {
+  const google = { driveOff, tokensIssued: 0, validTokens: new Set(), requests: [] };
   google.fetch = async (input, init = {}) => {
     const url = new URL(input);
     const headers = new Headers(init.headers);
@@ -26,8 +27,15 @@ export function fakeGoogle({ files, pageSize = 1000 }) {
     }
     if (!google.validTokens.has(headers.get('Authorization')?.replace('Bearer ', ''))) return Response.json({ error: { message: 'bad token' } }, { status: 401 });
 
+    if (google.driveOff) {
+      return Response.json({ error: { message: 'Drive API has not been used', errors: [{ reason: 'accessNotConfigured' }] } }, { status: 403 });
+    }
+
     const id = url.pathname.split('/files/')[1];
     if (!id) {
+      if (url.searchParams.get('q').startsWith('sharedWithMe')) {
+        return Response.json({ files: files.filter((f) => f.shared).map(({ id: fileId, name }) => ({ id: fileId, name })) });
+      }
       const parents = [...url.searchParams.get('q').matchAll(/'([^']+)' in parents/g)].map((m) => m[1]);
       const matches = files.filter((f) => parents.includes(f.parents[0]));
       const start = Number(url.searchParams.get('pageToken') ?? 0);

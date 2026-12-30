@@ -1,12 +1,12 @@
 // Password login with a signed, HttpOnly session cookie. Nothing is stored
-// server-side: changing the password or the Google key signs everyone out.
+// server-side: changing the password signs everyone out.
 
 const COOKIE = 'session';
 const MAX_AGE = 90 * 24 * 60 * 60;
 const encoder = new TextEncoder();
 
 async function signingKey(env) {
-  const secret = `${env.APP_PASSWORD}\n${env.GOOGLE_SERVICE_ACCOUNT}`;
+  const secret = `${env.APP_PASSWORD}\n${env.GOOGLE_SERVICE_ACCOUNT ?? ''}`;
   return crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 

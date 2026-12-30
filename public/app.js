@@ -1,5 +1,6 @@
 import { FAVOURITES, createPlaylists } from './playlists.js';
 import { buildOrder, nextId, previousId, reconcile } from './queue.js';
+import { createSetup } from './setup.js';
 import { createSleepTimer } from './sleep.js';
 
 const $ = (id) => document.getElementById(id);
@@ -638,7 +639,9 @@ async function refresh() {
     if (response.status === 401) return showLogin();
     playlists.load().catch(() => notify('Could not update your playlists. Tap refresh to try again.'));
     const data = await response.json();
+    if (data.code === 'setup') return showSetup();
     if (!response.ok) return loadFailed(data.error);
+    state.managed = data.managed;
     store.set('tracks', data.tracks);
     showApp();
     setTracks(data.tracks);
@@ -650,13 +653,50 @@ async function refresh() {
   }
 }
 
+const setup = createSetup({
+  onDone: () => {
+    $('setup').hidden = true;
+    showApp();
+    refresh();
+  },
+  onSignedOut: showLogin,
+});
+
+function showSetup(options) {
+  stop();
+  $('app').hidden = true;
+  $('login').hidden = true;
+  $('setup').hidden = false;
+  setup.open(options);
+}
+
+function openSettings() {
+  const action = (label, onClick) => {
+    const button = option(label, false, () => {
+      sheet.close();
+      onClick();
+    });
+    button.removeAttribute('aria-pressed');
+    return button;
+  };
+  openSheet(
+    'Settings',
+    ...(state.managed ? [] : [action('Change music folder', () => showSetup({ canCancel: true }))]),
+    action('Sign out', signOut),
+    closeButton('Close'),
+  );
+}
+
 function showApp() {
+  $('setup').hidden = true;
   $('login').hidden = true;
   $('app').hidden = false;
 }
 
 function showLogin() {
   stop();
+  setup.close();
+  $('setup').hidden = true;
   $('app').hidden = true;
   $('login').hidden = false;
   $('password').focus();
@@ -683,14 +723,14 @@ $('login-form').addEventListener('submit', async (event) => {
   }
 });
 
-$('logout').addEventListener('click', async () => {
+async function signOut() {
   stop();
   const response = await fetch('/api/logout', { method: 'POST' }).catch(() => null);
   if (!response?.ok) return notify('Could not sign out. Check your connection.');
   localStorage.clear();
   state.current = null;
   location.reload();
-});
+}
 
 $('refresh').addEventListener('click', refresh);
 $('search').addEventListener('input', showList);
@@ -706,6 +746,7 @@ $('favourite').addEventListener('click', () => playlists.toggle(FAVOURITES, stat
 $('now-more').addEventListener('click', () => openSongMenu(state.current));
 $('sleep').addEventListener('click', openSleepMenu);
 $('view').addEventListener('click', openViewMenu);
+$('settings').addEventListener('click', openSettings);
 $('rename').addEventListener('click', () => {
   const { id, name } = playlistOf(state.view);
   openSheet('Rename playlist', nameForm('Playlist name', name, 'Save', (next) => {

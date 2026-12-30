@@ -1,6 +1,10 @@
 import { clearedCookie, hasSession, passwordMatches, sessionCookie } from './auth.js';
+import { database, loadConfig } from './db.js';
 import { DriveError, listTracks, streamTrack } from './drive.js';
 import { playlistRoute } from './playlists.js';
+import { setupRoute } from './setup.js';
+
+const MIN_PASSWORD = 10;
 
 const json = (data, status = 200, headers = {}) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
@@ -17,8 +21,11 @@ async function login(request, env) {
 
 async function route(request, env) {
   const { pathname } = new URL(request.url);
-  const missing = ['APP_PASSWORD', 'GOOGLE_SERVICE_ACCOUNT', 'DRIVE_FOLDER_ID'].filter((name) => !env[name]);
-  if (missing.length) return json({ error: `Setup is incomplete. Missing: ${missing.join(', ')}` }, 500);
+  if ((env.APP_PASSWORD ?? '').length < MIN_PASSWORD) {
+    return json({
+      error: `This player needs a password of at least ${MIN_PASSWORD} characters. In the Cloudflare dashboard, open this Worker, then Settings, then Variables and Secrets, and set APP_PASSWORD.`,
+    }, 500);
+  }
 
   if (pathname === '/api/login' && request.method === 'POST') return login(request, env);
   if (pathname === '/api/logout' && request.method === 'POST') {
@@ -27,16 +34,22 @@ async function route(request, env) {
   if (!(await hasSession(request, env))) return json({ error: 'Please sign in.' }, 401);
 
   if (/^\/api\/playlists(\/|$)/.test(pathname)) {
-    const result = await playlistRoute(request, env.DB);
+    const result = await playlistRoute(request, await database(env));
     if (result) return json(result.body, result.status);
   }
+  if (/^\/api\/setup(\/|$)/.test(pathname)) {
+    const result = await setupRoute(request, env);
+    if (result) return json(result);
+  }
   if (request.method === 'GET') {
+    const config = await loadConfig(env);
     if (pathname === '/api/tracks') {
+      if (!config.GOOGLE_SERVICE_ACCOUNT || !config.DRIVE_FOLDER_ID) return json({ error: 'Setup is not finished.', code: 'setup' }, 409);
       // Renewing the cookie here means regular listeners never have to sign in again.
-      return json(await listTracks(env), 200, { 'Set-Cookie': await sessionCookie(request, env) });
+      return json({ ...(await listTracks(config)), managed: config.managed }, 200, { 'Set-Cookie': await sessionCookie(request, env) });
     }
     const stream = /^\/api\/stream\/([\w-]{10,100})$/.exec(pathname);
-    if (stream) return streamTrack(env, stream[1], request.headers.get('Range'));
+    if (stream) return streamTrack(config, stream[1], request.headers.get('Range'));
   }
   return json({ error: 'Not found.' }, 404);
 }
@@ -46,7 +59,7 @@ export default {
     try {
       return await route(request, env);
     } catch (error) {
-      if (error instanceof DriveError) return json({ error: error.message }, error.status);
+      if (error instanceof DriveError) return json({ error: error.message, code: error.code }, error.status);
       console.error(error);
       return json({ error: 'Something went wrong on the server.' }, 500);
     }

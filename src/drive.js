@@ -9,23 +9,26 @@ const MAX_LIST_CALLS = 40;
 const PARENTS_PER_QUERY = 20;
 
 export class DriveError extends Error {
-  constructor(message, status = 502) {
+  constructor(message, status = 502, code) {
     super(message);
     this.status = status;
+    this.code = code; // lets the setup screens offer the right fix
   }
 }
 
 let cachedToken = null;
+
+const NOT_A_KEY = 'That is not a Google service account key. Choose the .json file that Google downloaded when you created the key.';
 
 export function parseServiceAccount(text) {
   let account;
   try {
     account = JSON.parse(text);
   } catch {
-    throw new DriveError('The Google service account key is not valid JSON.', 500);
+    throw new DriveError(NOT_A_KEY, 400);
   }
   if (!account?.client_email || !account?.private_key) {
-    throw new DriveError('The Google service account key has no client_email or private_key.', 500);
+    throw new DriveError(NOT_A_KEY, 400);
   }
   return account;
 }
@@ -46,8 +49,13 @@ async function signedJwt(account) {
   const body = [{ alg: 'RS256', typ: 'JWT' }, claims]
     .map((part) => base64url(encoder.encode(JSON.stringify(part))))
     .join('.');
-  const der = Uint8Array.from(atob(account.private_key.replace(/-----[^-]+-----|\s/g, '')), (c) => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  let key;
+  try {
+    const der = Uint8Array.from(atob(account.private_key.replace(/-----[^-]+-----|\s/g, '')), (c) => c.charCodeAt(0));
+    key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  } catch {
+    throw new DriveError('The Google key is damaged. Create a new one in Google and use that file.', 400);
+  }
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(body));
   return `${body}.${base64url(new Uint8Array(signature))}`;
 }
@@ -65,7 +73,7 @@ async function accessToken(env) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.access_token) {
-    throw new DriveError(`Google rejected the service account key: ${data.error_description ?? data.error ?? response.status}`);
+    throw new DriveError(`Google did not accept the key. It may have been deleted. (${data.error_description ?? data.error ?? response.status})`);
   }
   cachedToken = {
     email: account.client_email,
@@ -73,6 +81,15 @@ async function accessToken(env) {
     expires: Date.now() + (data.expires_in - 120) * 1000,
   };
   return cachedToken.value;
+}
+
+/** Checks a key file with Google and returns only the parts worth keeping. */
+export async function checkKey(text) {
+  const { client_email, private_key } = parseServiceAccount(text);
+  const key = { client_email, private_key };
+  cachedToken = null; // the same account may have an older key that still works
+  await accessToken({ GOOGLE_SERVICE_ACCOUNT: JSON.stringify(key) });
+  return key;
 }
 
 async function driveFetch(env, url, headers = {}) {
@@ -89,7 +106,9 @@ async function driveFetch(env, url, headers = {}) {
 async function explain(response) {
   const error = (await response.json().catch(() => null))?.error;
   const reason = error?.errors?.[0]?.reason;
-  if (reason === 'accessNotConfigured') return new DriveError('The Google Drive API is not enabled in your Google Cloud project.');
+  if (reason === 'accessNotConfigured') {
+    return new DriveError('Google Drive is not turned on for your Google project yet.', 502, 'drive_off');
+  }
   if (response.status === 404) return new DriveError('Not found. Check that it is shared with the service account.', 404);
   if (response.status === 429 || /RateLimit|Quota/i.test(reason ?? '')) return new DriveError('Google Drive is rate limiting. Try again in a minute.', 503);
   return new DriveError(`Google Drive error ${response.status}: ${error?.message ?? 'unknown'}`);
@@ -107,6 +126,19 @@ export function describe(filename) {
     return { artist: name.slice(0, split).trim(), title: name.slice(split + 3).trim() };
   }
   return { artist: '', title: name || filename };
+}
+
+/** Folders someone has shared with the service account. */
+export async function sharedFolders(env) {
+  const query = new URLSearchParams({
+    q: `sharedWithMe = true and mimeType = '${FOLDER_TYPE}' and trashed = false`,
+    fields: 'files(id,name)',
+    orderBy: 'name',
+    pageSize: '100',
+  });
+  const response = await driveFetch(env, `${FILES}?${query}`);
+  if (!response.ok) throw await explain(response);
+  return (await response.json()).files ?? [];
 }
 
 const isAudio = (file) => file.mimeType.startsWith('audio/') || AUDIO_NAME.test(file.name);

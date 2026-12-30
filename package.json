@@ -1,14 +1,27 @@
 {
   "name": "myplayer",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
-    "setup": "node scripts/setup.mjs",
-    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
-    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy --secrets-file .dev.vars",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
     "test": "node --test \"test/*.test.js\""
   },
   "devDependencies": {
     "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "APP_PASSWORD": {
+        "description": "Choose the password you will use to open your player. Use **at least 10 characters**."
+      },
+      "DB": {
+        "description": "Stores your playlists and settings. Keep the suggested name."
+      },
+      "LOGIN_LIMITER": {
+        "description": "Slows down password guessing. Keep the suggested value."
+      }
+    }
   }
 }
