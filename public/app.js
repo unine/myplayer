@@ -432,13 +432,16 @@ function emptyMessage(searching) {
   return 'No songs here yet. Add MP3s to your Drive folder, then tap refresh.';
 }
 
+/** Matches text containing every typed word, in any order. */
+function matcher(query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return (text) => words.every((word) => text.toLowerCase().includes(word));
+}
+
 function showList() {
-  const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = matcher($('search').value);
   const inView = viewTracks(state.view);
-  const visible = inView.filter((t) => {
-    const text = `${t.title} ${t.artist} ${t.folder}`.toLowerCase();
-    return words.every((word) => text.includes(word));
-  });
+  const visible = inView.filter((t) => matches(`${t.title} ${t.artist} ${t.folder}`));
   const favourites = new Set(playlists.get(FAVOURITES)?.trackIds);
   $('list').replaceChildren(...visible.map((track) => {
     const item = element('li', favourites.has(track.id) ? 'fav' : '');
@@ -464,7 +467,7 @@ function showList() {
   $('playlist-bar').hidden = !own || own.id === FAVOURITES;
   $('playlist-count').textContent = `${inView.length} ${inView.length === 1 ? 'song' : 'songs'}`;
   $('empty').hidden = visible.length > 0;
-  $('empty').textContent = emptyMessage(words.length > 0);
+  $('empty').textContent = emptyMessage($('search').value.trim() !== '');
 }
 
 function playlistsChanged() {
@@ -485,6 +488,7 @@ const sheet = $('sheet');
 function openSheet(title, ...content) {
   $('sheet-title').textContent = title;
   $('sheet-body').replaceChildren(...content);
+  sheet.classList.remove('tall');
   if (!sheet.open) sheet.showModal();
 }
 sheet.addEventListener('click', (event) => { if (event.target === sheet) sheet.close(); });
@@ -528,18 +532,47 @@ function openViewMenu() {
     showList();
     scrollTo(0, 0);
   }, viewTracks(view).length);
-  const section = (title, views) => (views.length ? [element('h3', '', title), ...views.map(choice)] : []);
+  const section = (title, views) => {
+    if (!views.length) return [];
+    const group = element('section');
+    group.append(element('h3', '', title), ...views.map(choice));
+    return [group];
+  };
   const own = playlists.all.filter(({ id }) => id !== FAVOURITES).map(({ id }) => `playlist:${id}`);
   const folders = [...new Set(state.tracks.map((t) => t.folder))].filter(Boolean).map((folder) => `folder:${folder}`);
+  const find = element('input', 'find');
+  Object.assign(find, { type: 'search', placeholder: 'Find a folder or playlist', autocomplete: 'off', enterKeyHint: 'search' });
+  find.setAttribute('aria-label', 'Find a folder or playlist');
+  const none = element('p', 'none', 'No folder or playlist matches that.');
+  none.setAttribute('role', 'status');
+  none.hidden = true;
+  const shown = () => [...$('sheet-body').querySelectorAll('.option:not([hidden])')];
+  find.addEventListener('input', () => {
+    const matches = matcher(find.value);
+    for (const button of $('sheet-body').querySelectorAll('.option')) button.hidden = !matches(button.firstChild.textContent);
+    for (const group of $('sheet-body').querySelectorAll('section')) group.hidden = !group.querySelector('.option:not([hidden])');
+    none.hidden = shown().length > 0;
+    sheet.scrollTop = 0;
+  });
+  find.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault(); // or the same key press reopens the menu from the button behind it
+    const results = shown();
+    if (results.length === 1) results[0].click();
+    else find.blur(); // puts the phone keyboard away to show more results
+  });
   openSheet(
     'Choose what to show',
+    find,
+    none,
     choice('all'),
     choice(`playlist:${FAVOURITES}`),
     ...section('Playlists', own),
     ...section('Folders', folders),
     closeButton('Close'),
   );
-  // Long lists open at the current choice.
+  sheet.classList.add('tall');
+  // Long lists open at the current choice. The search box is not focused, so the keyboard stays away until wanted.
   const current = $('sheet-body').querySelector('[aria-pressed="true"]');
   current?.focus({ preventScroll: true });
   current?.scrollIntoView({ block: 'center' });

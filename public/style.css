@@ -127,6 +127,10 @@ header {
   width: 100%; max-width: 480px; max-height: 80dvh; margin: auto auto 0; padding: 0;
   border: 0; border-radius: 18px 18px 0 0; background: var(--surface); color: var(--ink);
 }
+/* Fixed height, so the search box stays put above the phone keyboard as results shrink. */
+#sheet.tall { height: 88dvh; max-height: 88dvh; }
+#sheet .find { position: sticky; top: 12px; z-index: 1; width: 100%; margin-bottom: 4px; box-shadow: 0 0 0 12px var(--surface); }
+#sheet .none { margin-top: 20px; }
 #sheet::backdrop { background: rgb(0 0 0 / .5); }
 #sheet > div { padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); }
 #sheet h2 { margin: 0 0 8px; font-size: 1.125rem; line-height: 1.4; overflow-wrap: anywhere; }
